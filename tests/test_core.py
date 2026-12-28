@@ -1,0 +1,103 @@
+"""Contract-based tests with synthetic data, no live credentials."""
+import asyncio
+import importlib
+import pathlib
+import sys
+import types
+import unittest
+from datetime import datetime, timezone
+
+# Import the plain Python modules without importing Home Assistant's entry point.
+package = types.ModuleType("custom_components.domotz")
+package.__path__ = [str(pathlib.Path(__file__).resolve().parents[1] / "custom_components" / "domotz")]
+sys.modules[package.__name__] = package
+api = importlib.import_module("custom_components.domotz.api")
+model = importlib.import_module("custom_components.domotz.model")
+
+
+class FakeApi(api.DomotzApi):
+    def __init__(self, responses):
+        self.responses = iter(responses)
+        self.calls = []
+
+    async def _get(self, path, params=None):
+        self.calls.append((path, params))
+        return next(self.responses)
+
+
+class TestCore(unittest.TestCase):
+    def test_endpoint(self):
+        self.assertEqual(api.normalize_endpoint("https://api-eu-west-1-cell-1.domotz.com/public-api/v1/"),
+                         "https://api-eu-west-1-cell-1.domotz.com/public-api/v1")
+        for url in ("http://api-eu-west-1-cell-1.domotz.com/public-api/v1", "https://api-eu-west-1-cell-1.domotz.com.evil.org/public-api/v1",
+                    "https://evil.org/public-api/v1", "https://user@api-eu-west-1-cell-1.domotz.com/public-api/v1",
+                    "https://api-eu-west-1-cell-1.domotz.com/public-api/v1?x=y"):
+            with self.assertRaises(ValueError):
+                api.normalize_endpoint(url)
+
+    def test_http_read_only_and_no_redirects(self):
+        class Response:
+            status = 200
+            async def __aenter__(self): return self
+            async def __aexit__(self, *args): return None
+            async def json(self): return []
+        class Session:
+            def get(self, url, **kwargs):
+                self.url, self.kwargs = url, kwargs
+                return response
+        response = Response()
+        session = Session()
+        a = api.DomotzApi(session, "https://api-eu-west-1-cell-1.domotz.com/public-api/v1", "synthetic")
+        self.assertEqual(asyncio.run(a._get("/agent")), [])
+        self.assertFalse(session.kwargs["allow_redirects"])
+        self.assertEqual(session.kwargs["headers"]["X-Api-Key"], "synthetic")
+        for status, error in ((301, api.ApiError), (401, api.AuthError), (403, api.AuthError), (429, api.RateLimit)):
+            response.status = status
+            with self.assertRaises(error):
+                asyncio.run(a._get("/agent"))
+
+    def test_scope(self):
+        a = FakeApi([[{"id": 1}], []])
+        self.assertEqual(asyncio.run(a.collector(1))["id"], 1)
+        for rows in ([], [{"id": 1}, {"id": 2}], [{"id": 2}]):
+            with self.assertRaises(api.ScopeError):
+                asyncio.run(FakeApi([rows, []]).collector(1))
+        with self.assertRaises(api.ScopeError):
+            asyncio.run(FakeApi([[{"id": 1}], [{"id": 2}]]).collector(1))
+
+    def test_pages(self):
+        a = FakeApi([[{"id": 1}, {"id": 2}], [{"id": 3}]])
+        self.assertEqual(len(asyncio.run(a._pages("/test", 2))), 3)
+        self.assertEqual(a.calls[1][1]["page_number"], 1)
+
+    def test_device_filter(self):
+        result = model.eligible_devices([{"id": 1}, {"id": 2, "is_excluded": True},
+            {"id": 3, "protocol": "DUMMY"}, {"id": 4, "status": "HIDDEN"}])
+        self.assertEqual(list(result), [1])
+
+    def test_variable_scope_and_types(self):
+        readings = model.variables([{"device_id": 1, "id": 2, "label": "CPU", "unit": "%", "value": "12.5"},
+                                    {"device_id": 9, "id": 3, "value": "secret"},
+                                    {"device_id": 1, "id": 4, "unit": "%", "value": "NaN"}], {1})
+        self.assertEqual(readings[(1, "variable_2")].value, 12.5)
+        self.assertNotIn((9, "variable_3"), readings)
+        self.assertIsNone(readings[(1, "variable_4")].value)
+
+    def test_loss(self):
+        r = model.rtd_readings([{"device_id": 1, "latest_median": "12.3",
+                                "latest_lost_packet_count": 1, "latest_sent_packet_count": 4}], {1})
+        self.assertEqual(r[(1, "packet_loss")].value, 25)
+        self.assertEqual(r[(1, "rtd")].value, 12.3)
+
+    def test_status_and_freshness(self):
+        self.assertIsNone(model.online("HIDDEN"))
+        self.assertFalse(model.online("DOWN"))
+        self.assertTrue(model.online("UP"))
+        now = datetime(2026, 12, 27, tzinfo=timezone.utc)
+        self.assertTrue(model.freshness("2026-12-27T00:00:00Z", now=now))
+        self.assertFalse(model.freshness("2026-12-26T12:00:00Z", now=now))
+        self.assertFalse(model.freshness(None, now=now))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,14 @@
+{
+  "domain": "domotz",
+  "name": "Domotz",
+  "version": "0.1.0-beta.1",
+  "config_flow": true,
+  "documentation": "https://github.com/Jonesnetwork/home-assistant-domotz",
+  "codeowners": [
+    "@Jonesnetwork"
+  ],
+  "iot_class": "cloud_polling",
+  "integration_type": "service",
+  "requirements": [],
+  "issue_tracker": "https://github.com/Jonesnetwork/home-assistant-domotz/issues"
+}

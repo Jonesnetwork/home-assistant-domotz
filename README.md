@@ -1,0 +1,63 @@
+# Domotz for Home Assistant
+
+**0.1.0-beta.1 — initial test release** | Unofficial, read-only cloud integration.
+
+Bring network monitoring into Home Assistant without giving Home Assistant direct access to firewall, switch or router management credentials. Domotz remains the network monitoring authority.
+
+## Features
+
+- UI configuration using the regional Domotz API endpoint and dedicated API key.
+- Strict single-collector scope check on every poll. Multi-collector keys are refused.
+- Explicitly select devices during setup, and change selection in integration options.
+- Collector and selected device connectivity binary sensors.
+- Selected, online and offline device counts (unknown states are not counted as offline).
+- Collector and selected device variables (including SNMP/driver metrics exposed by the variable endpoints).
+- Per-device latest round-trip delay and packet loss from Domotz.
+- Stable device identities and automatic discovery of new variables for selected devices.
+- Historical recording in HA from installation onward; supported numeric metrics have units. No historical backfill.
+- Reauthentication, adjustable polling, stale metrics unavailable, and cloud failures distinguished from device outages.
+- Optional native HA webhook automation example (not automatically installed).
+
+## Install for first test
+
+Requires Home Assistant 2025.12 or newer. This minimum is a development target, not an end-to-end compatibility certification.
+
+1. In HACS add `https://github.com/Jonesnetwork/home-assistant-domotz` as a custom **Integration**. Enable prereleases if needed. Alternatively copy `custom_components/domotz` into HA's `config/custom_components/`.
+2. Restart Home Assistant, then Settings → Devices & services → Add Integration → Domotz.
+3. Enter the regional HTTPS endpoint shown in the Domotz API Keys page and a dedicated restricted key. Select desired devices. No devices are imported by default.
+4. Check Collector Connectivity, device statuses, and metric entities before relying on alerts.
+
+## Security and RBAC for multi-tenant accounts
+
+A Home Assistant instance should **never** be given a company-wide API key. Create a dedicated Domotz user whose resource access is limited to the home collector and grant only the required read permissions. Confirm with Domotz that the generated key actually inherits those restrictions. The API's key permission semantics may differ from the UI.
+
+The client verifies that the list endpoint returns exactly one collector (including a second page check), and that its ID never changes. This guard is not proof of server-side authorization or a read-only key. Verify server-side scoped access independently before using any production company account. This integration makes only GET requests, rejects non-official/non-HTTPS endpoints, disables HTTP redirects, never retrieves SNMP credentials or device configurations, and does not log keys or response bodies. It does not change FortiGate, Domotz or router settings.
+
+API keys live in HA's configuration entry storage and may be present in backups; protect HA storage and backups. Never paste keys into GitHub, support tickets, chat or examples. No credentials or customer/site data are included in this repository.
+
+## Metric behaviour
+
+Domotz controls sample intervals. HA polling cannot produce measurements faster than Domotz samples them. Polling defaults to 120 seconds and is adjustable up to one hour. With a small single-collector installation, a normal poll uses the collector list (two calls), device list, collector variables, device variables and RTD (about six calls; pagination can increase this). Check API quotas and increase the interval if needed. Rate-limited polls fail safely and resume on the normal interval; no tight retries.
+
+Variables use the public bulk endpoints, not the SNMP metadata endpoint (the latter does not include current values). Raw variables without recognized units are text rather than inferred numbers. Only metrics Domotz actually exposes are imported; no fabricated OIDs or values. Samples older than one hour (15 minutes for RTD), missing timestamps, unrecognized statuses or missing devices become unavailable. Older values are not substituted with zeros.
+
+A device present in HA after removal from the selection will be marked unavailable; remove unwanted entities through HA if desired. Variables are not imported from unselected devices. The collector count reflects selected devices, not the entire network. A lost Domotz cloud connection marks entities unavailable rather than declaring the entire network down.
+
+For a FortiGate, configure the required SD-WAN health-check variables or custom sensors in Domotz. They will be imported if returned through the variables endpoint. The R5010 follows the same approach. Starlink can use HA's native local integration. Independent local WAN tests are recommended for outages where the Domotz cloud is not reachable.
+
+## Webhooks
+
+Use the included optional native automation example in `examples/domotz_webhook.yaml`. It filters on the known collector ID and accepts only two documented event types. It generates informational HA events; it never changes device state, invokes security actions or bypasses polling. Configure the shared alert profile and webhook destination in Domotz yourself. The webhook URL is a bearer secret; use a random ID, HTTPS and an appropriate secured endpoint. Do not expose HA directly just to support this example. Polling remains the source of entity state. Test the webhook payload first; its live delivery has not been verified.
+
+## Testing and status
+
+Run `python -m unittest discover -s tests -v` with aiohttp installed. The tests use synthetic fixtures derived from Domotz's public API schema. See `TESTING.md` for the release gate. Eight contract tests and a Home Assistant 2025.12.5 smoke test passed. No live API account, real collector, HACS installation or production HA restart was used for this release.
+
+## References
+
+- API documentation: https://portal.domotz.com/developers/
+- Public OpenAPI: https://api-us-east-1-cell-1.domotz.com/public-api/v1/meta/open-api-definition
+- API keys: https://help.domotz.com/admin-global-features/domotz-api/
+- RBAC: https://help.domotz.com/admin-global-features/role-based-access-control-rbac/
+
+Unofficial integration; not endorsed by Domotz or Home Assistant. Domotz and Home Assistant are trademarks of their respective owners.
