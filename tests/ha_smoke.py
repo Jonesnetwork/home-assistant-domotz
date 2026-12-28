@@ -59,6 +59,7 @@ async def check_setup_flow(hass):
         assert result["data"]["collector_id"] == 2
         assert result["data"]["allow_multiple_collectors"] is True
         assert result["data"]["device_ids"] == ["3"]
+        assert result["data"]["monitoring_profile"] == "essential"
         assert "collectors" not in result["data"]
 
 
@@ -66,7 +67,7 @@ async def main():
     with tempfile.TemporaryDirectory() as directory:
         hass = HomeAssistant(directory)
         await check_setup_flow(hass)
-        entry = ConfigEntry(domain=DOMAIN, entry_id="test", title="Example", data={"collector_id": 1, "device_ids": ["2"]},
+        entry = ConfigEntry(domain=DOMAIN, entry_id="test", title="Example", data={"collector_id": 1, "device_ids": ["2"], "monitoring_profile": "essential"},
                             options={}, source="user", unique_id="1", version=1, minor_version=1,
                             discovery_keys={}, pref_disable_new_entities=False, pref_disable_polling=False,
                             subentries_data=None)
