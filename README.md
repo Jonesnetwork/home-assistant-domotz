@@ -1,6 +1,6 @@
 # Domotz for Home Assistant
 
-**0.1.0-beta.3 — collector selection preview** | Unofficial, read-only cloud integration.
+**0.1.0-beta.4 — curated monitoring preview** | Unofficial, read-only cloud integration.
 
 Bring network monitoring into Home Assistant without giving Home Assistant direct access to firewall, switch or router management credentials. Domotz remains the network monitoring authority.
 
@@ -8,12 +8,12 @@ Bring network monitoring into Home Assistant without giving Home Assistant direc
 
 - UI configuration using the regional Domotz API endpoint and dedicated API key.
 - Collector dropdown after API authentication. Strict single-collector scope by default; explicit multi-collector demo mode for non-customer test credentials.
-- Explicitly select devices during setup, and change selection in integration options.
+- Filter discovered devices by vendor and type; review suggested infrastructure and optionally include future matches.
 - Collector and selected device connectivity binary sensors.
 - Selected, online and offline device counts (unknown states are not counted as offline).
-- Collector and selected device variables (including SNMP/driver metrics exposed by the variable endpoints).
+- Curated collector and device metrics, with optional individually selected extras.
 - Per-device latest round-trip delay and packet loss from Domotz.
-- Stable device identities and automatic discovery of new variables for selected devices.
+- Stable device identities and automatic discovery of matching metrics for selected devices.
 - Historical recording in HA from installation onward; supported numeric metrics have units. No historical backfill.
 - Reauthentication, adjustable polling, stale metrics unavailable, and cloud failures distinguished from device outages.
 - Optional native HA webhook automation example (not automatically installed).
@@ -24,7 +24,7 @@ Requires Home Assistant 2025.12 or newer. This minimum is a development target, 
 
 1. In HACS add `https://github.com/Jonesnetwork/home-assistant-domotz` as a custom **Integration**. Enable prereleases if needed. Alternatively copy `custom_components/domotz` into HA's `config/custom_components/`.
 2. Restart Home Assistant, then Settings → Devices & services → Add Integration → Domotz.
-3. Enter the regional HTTPS endpoint shown in the Domotz API Keys page and a dedicated restricted key. Select a collector from the dropdown, then select desired devices. No devices are imported by default.
+3. Enter the regional HTTPS endpoint shown in the Domotz API Keys page and a dedicated restricted key. Select a collector, filter by discovered vendor and type, then review the suggested devices. Infrastructure-only and automatic inclusion of new matching devices are enabled by default for new setups; both can be changed before saving. Select Essential health or Network performance.
 4. Check Collector Connectivity, device statuses, and metric entities before relying on alerts.
 
 ## Security and RBAC for multi-tenant accounts
@@ -39,15 +39,35 @@ With a dedicated key that can see multiple **test** collectors, the setup screen
 
 API keys live in HA's configuration entry storage and may be present in backups; protect HA storage and backups. Never paste keys into GitHub, support tickets, chat or examples. No credentials or customer/site data are included in this repository.
 
+## Device discovery filters
+
+The collector inventory supplies vendor and detected/assigned device type (including the nested type label). Vendor and type filters can be combined. Infrastructure-only uses a conservative allowlist of device types, with limited vendor/model inference for unclassified Fortinet, Ubiquiti and Robustel devices; it does not infer from arbitrary friendly names. Unknown classifications can be included by disabling infrastructure-only and reviewing the list. A vendor match alone does not identify infrastructure (for example, UniFi cameras are excluded by the infrastructure filter).
+
+New installations suggest matching infrastructure. Review and deselect devices before confirming; automatic discovery respects those exclusions, and can be disabled. When enabled, newly matching eligible devices on the chosen collector are included on subsequent polls. Auto discovery with no type, vendor or infrastructure restriction is rejected. Previously selected devices remain visible in Configure; selection is not a server-side RBAC restriction. Filtering reduces entity creation, not inventory response size. Existing installations without discovery settings remain manual until configured.
+
+## Monitoring profiles
+
+- **Essential health (default):** connectivity, counts, per-device round-trip delay and packet loss, recognised system resources, uptime, firmware, temperature, session counts, battery and aggregate PoE/client metrics where returned.
+- **Network performance:** adds recognised SD-WAN health-check rows, UniFi radio utilisation and station counts per virtual AP, and known network, signal and cellular measurements.
+- **Optional metrics:** after setup, Configure lets you select individual additional returned variables (e.g. specific uplinks, PoE ports or other vendor metrics). No full port/client table import by default.
+
+The allowlist uses exact numeric SNMP OIDs if provided as an OID or numeric path; otherwise it uses conservative exact label matches, including paired indexed health-check labels. The bulk API may not include OIDs; actual collector metadata must be checked before expanding mappings. The UniFi virtual AP station count is per VAP, not a deduplicated device-wide count. No inference of active SD-WAN path, counter-to-rate conversion, client-level tracking or direct UniFi controller/SNMP polling. Unsupported or unmatched metrics are opt-in. Filtering reduces entities, not bulk API response size. Existing entries without a profile retain previous behaviour until Configure is saved. Excluded registry entities may need manual removal.
+
+OID references:
+- https://docs.fortinet.com/document/fortigate/7.4.2/administration-guide/971573/using-snmp-to-monitor-health-check
+- https://mibs.observium.org/mib/UBNT-UniFi-MIB/
+- https://help.ui.com/hc/en-us/articles/33502980942615-SNMP-Monitoring-in-UniFi-Network
+- https://help.domotz.com/integrations/ubiquiti-unifi-integration/
+
 ## Metric behaviour
 
 Domotz controls sample intervals. HA polling cannot produce measurements faster than Domotz samples them. Polling defaults to 120 seconds and is adjustable up to one hour. With a small single-collector installation, a normal poll uses the collector list (two calls), device list, collector variables, device variables and RTD (about six calls; pagination can increase this). Demo mode uses a single collector detail request instead of two list requests. Check API quotas and increase the interval if needed. Rate-limited polls fail safely and resume on the normal interval; no tight retries.
 
 Variables use the public bulk endpoints, not the SNMP metadata endpoint (the latter does not include current values). Raw variables without recognized units are text rather than inferred numbers. Only metrics Domotz actually exposes are imported; no fabricated OIDs or values. Samples older than one hour (15 minutes for RTD), missing timestamps, unrecognized statuses or missing devices become unavailable. Older values are not substituted with zeros.
 
-A device present in HA after removal from the selection will be marked unavailable; remove unwanted entities through HA if desired. Variables are not imported from unselected devices. The collector count reflects selected devices, not the entire network. A lost Domotz cloud connection marks entities unavailable rather than declaring the entire network down.
+A device present in HA after removal from the selection will be marked unavailable; remove unwanted entities through HA if desired. Variables are not imported from devices outside the explicit or automatic selection. The collector count reflects selected devices, not the entire network. A lost Domotz cloud connection marks entities unavailable rather than declaring the entire network down.
 
-For a FortiGate, configure the required SD-WAN health-check variables or custom sensors in Domotz. They will be imported if returned through the variables endpoint. The R5010 follows the same approach. Starlink can use HA's native local integration. Independent local WAN tests are recommended for outages where the Domotz cloud is not reachable.
+For a FortiGate, configure the required SD-WAN health-check variables or custom sensors in Domotz. Recognised metrics are imported in the Network performance profile when returned by the variables endpoint. Other metrics can be selected individually in Configure. The R5010 follows the same approach. Starlink can use HA's native local integration. Independent local WAN tests are recommended for outages where the Domotz cloud is not reachable.
 
 ## Webhooks
 
@@ -55,7 +75,7 @@ Use the included optional native automation example in `examples/domotz_webhook.
 
 ## Testing and status
 
-Run `python -m unittest discover -s tests -v` with aiohttp installed. The tests use synthetic fixtures derived from Domotz's public API schema. See `TESTING.md` for the release gate. Ten synthetic contract tests passed locally for this preview. The Home Assistant smoke checks are included for CI; live API, HACS installation and production HA restart have not been verified for this preview.
+Run `python -m unittest discover -s tests -v` with aiohttp installed. The tests use synthetic fixtures derived from Domotz's public API schema. See `TESTING.md` for the release gate. Synthetic contract tests cover filtering and API behaviour. The Home Assistant smoke checks are included for CI; live API, HACS installation and production HA restart have not been verified for this preview.
 
 ## References
 

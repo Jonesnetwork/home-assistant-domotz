@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.0-beta.4 — curated monitoring preview
+
+- Vendor and discovered device-type filters, infrastructure suggestions and optional automatic inclusion of future matches with explicit exclusions.
+- Essential health and Network performance profiles, filtering before entity creation.
+- Conservative OID/label matching for FortiGate, UniFi and common network health metrics.
+- Optional per-variable selection in Configure; no automatic full port/client import.
+- Preserve existing unprofiled entries until configured.
+- Synthetic tests for large inventories, scope, OID boundaries and optional metrics.
+
 ## 0.1.0-beta.3 — collector selection preview
 
 - Add a collector dropdown between credential validation and device selection.

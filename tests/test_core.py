@@ -13,6 +13,8 @@ package.__path__ = [str(pathlib.Path(__file__).resolve().parents[1] / "custom_co
 sys.modules[package.__name__] = package
 api = importlib.import_module("custom_components.domotz.api")
 model = importlib.import_module("custom_components.domotz.model")
+profiles = importlib.import_module("custom_components.domotz.profiles")
+discovery = importlib.import_module("custom_components.domotz.discovery")
 
 
 class FakeApi(api.DomotzApi):
@@ -109,6 +111,56 @@ class TestCore(unittest.TestCase):
         self.assertEqual(readings[(1, "variable_2")].value, 12.5)
         self.assertNotIn((9, "variable_3"), readings)
         self.assertIsNone(readings[(1, "variable_4")].value)
+
+    def test_discovery_filters(self):
+        rows = {
+            1: {"vendor": "Fortinet, Inc.", "type": {"id": 1, "label": "Firewall"}},
+            2: {"vendor": "Ubiquiti Networks, Inc.", "type": {"label": "Wireless Access Point"}},
+            3: {"vendor": "Ubiquiti", "type": {"label": "IP Camera"}},
+            4: {"vendor": "Apple", "type": {"label": "Smartphone"}},
+            5: {"vendor": "Fortinet", "model": "FortiSwitch 124F"},
+            6: {"vendor": "Unknown", "display_name": "Switch"},
+            7: {"vendor": "Robustel", "model": "R5010"},
+            8: {"vendor": "Ubiquiti", "type": {"label": "Network Switch"}},
+        }
+        self.assertEqual(set(discovery.matching_devices(rows, {})), {1, 2, 5, 7, 8})
+        settings = {"vendors": ["ubiquiti"], "auto_discover": True, "discovery_exclusions": [2]}
+        self.assertEqual(set(discovery.matching_devices(rows, settings)), {2, 8})
+        self.assertEqual(discovery.active_selection(rows, {1}, settings), {1, 8})
+        self.assertEqual(discovery.active_selection(rows, {1}, {**settings, "auto_discover": False}), {1})
+        self.assertEqual(set(discovery.matching_devices(rows, {"network_only": False, "device_types": ["ip camera"]})), {3})
+        self.assertFalse(discovery.valid_rules({"auto_discover": True, "network_only": False}))
+        self.assertTrue(discovery.valid_rules({"auto_discover": True, "network_only": False, "vendors": ["fortinet"]}))
+        self.assertEqual(discovery.device_type({"type": {"label": None}}), "unknown")
+        self.assertFalse(discovery.infrastructure({"vendor": "Ubiquiti", "model": "USW", "type": "Camera"}))
+
+    def test_profiles(self):
+        rows = [
+            {"id": 1, "device_id": 1, "label": "CPU usage", "value": 20, "unit": "%"},
+            {"id": 2, "device_id": 1, "label": "Opaque", "oid": ".1.3.6.1.4.1.12356.101.4.1.4.0"},
+            {"id": 3, "device_id": 1, "label": "CPU", "oid": "1.3.6.1.4.1.12356.101.4.1.30.0"},
+            {"id": 4, "device_id": 2, "label": "Radio load", "path": "1.3.6.1.4.1.41112.1.6.1.1.1.6.1"},
+            {"id": 5, "device_id": 2, "label": "VAP stations", "oid": "1.3.6.1.4.1.41112.1.6.1.2.1.8.1"},
+            {"id": 6, "device_id": 2, "label": "VAP Tx retries", "oid": "1.3.6.1.4.1.41112.1.6.1.2.1.20.1"},
+            {"id": 7, "device_id": 1, "label": "1 - Health Check Name"},
+            {"id": 8, "device_id": 1, "label": "1 - Latency"},
+            {"id": 9, "device_id": 2, "label": "1 - Interface Name"},
+            {"id": 10, "device_id": 3, "label": "CPU usage"},
+        ]
+        readings = model.variables(rows, {1, 2})
+        def ids(profile, extras=()):
+            return {int(r.key.split("_")[1]) for r in profiles.filter_readings(readings, profile, extras).values()}
+        self.assertEqual(ids("essential"), {1, 2})
+        self.assertEqual(ids("network"), {1, 2, 4, 5, 7, 8})
+        self.assertEqual(ids("network", ["2:variable_6", "3:variable_10"]), {1, 2, 4, 5, 6, 7, 8})
+        self.assertEqual(len(ids(None)), 9)
+        self.assertIsNone(profiles.normalize_oid("sensor/1.3.6.1.2.1.1.3.0"))
+
+    def test_large_inventory_is_filtered(self):
+        rows = [{"id": i, "device_id": 1, "label": f"{i} - Interface Name"} for i in range(1800)]
+        rows.append({"id": 1800, "device_id": 1, "label": "CPU usage"})
+        readings = model.variables(rows, {1})
+        self.assertEqual(len(profiles.filter_readings(readings, "network")), 1)
 
     def test_loss(self):
         r = model.rtd_readings([{"device_id": 1, "latest_median": "12.3",
