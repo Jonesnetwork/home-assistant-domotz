@@ -11,9 +11,10 @@
       },
       "devices": {
         "title": "Choose monitored devices",
-        "description": "Collector: {collector}. Select only the devices you want to import. Nothing is selected by default.",
+        "description": "Collector: {collector}. Select only the devices you want to import. Nothing is selected by default. Essential health is the default; choose Network performance for additional network metrics. Optional custom metrics can be selected later in Configure.",
         "data": {
-          "device_ids": "Devices"
+          "device_ids": "Devices",
+          "monitoring_profile": "Monitoring profile"
         }
       },
       "reauth_confirm": {
@@ -52,13 +53,22 @@
         "title": "Monitoring options",
         "data": {
           "device_ids": "Devices",
-          "interval": "Polling interval (seconds)"
+          "interval": "Polling interval (seconds)",
+          "monitoring_profile": "Monitoring profile"
+        }
+      },
+      "metrics": {
+        "title": "Optional metrics",
+        "description": "Select individual extra measurements, such as uplink, PoE port or vendor-specific sensors. Nothing extra is imported automatically.",
+        "data": {
+          "extra_metrics": "Additional metrics"
         }
       }
     },
     "abort": {
       "invalid_auth": "API access denied. Reauthenticate first.",
-      "cannot_connect": "Could not retrieve devices."
+      "cannot_connect": "Could not retrieve devices.",
+      "invalid_devices": "Invalid device or metric selection."
     }
   }
 }
