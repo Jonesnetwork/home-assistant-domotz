@@ -1,15 +1,69 @@
 {
   "config": {
     "step": {
-      "user": {"title": "Connect to Domotz", "description": "Use a dedicated credential restricted to exactly one collector. Copy the regional endpoint from Domotz.", "data": {"endpoint": "API endpoint", "api_key": "API key"}},
-      "devices": {"title": "Choose monitored devices", "description": "Collector: {collector}. Select only the devices you want to import. Nothing is selected by default.", "data": {"device_ids": "Devices"}},
-      "reauth_confirm": {"title": "Renew API key", "description": "Provide a new key for the same collector.", "data": {"api_key": "API key"}}
+      "user": {
+        "title": "Choose Domotz connection",
+        "menu_options": {
+          "rest": "REST API (monitoring)",
+          "mcp_probe": "MCP API (one-time diagnostic)"
+        }
+      },
+      "devices": {
+        "title": "Choose monitored devices",
+        "description": "Collector: {collector}. Select only the devices you want to import. Nothing is selected by default.",
+        "data": {
+          "device_ids": "Devices"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Renew API key",
+        "description": "Provide a new key for the same collector.",
+        "data": {
+          "api_key": "API key"
+        }
+      },
+      "rest": {
+        "title": "Connect to Domotz",
+        "description": "Use a dedicated credential restricted to exactly one collector. Copy the regional endpoint from Domotz.",
+        "data": {
+          "endpoint": "API endpoint",
+          "api_key": "API key"
+        }
+      },
+      "mcp_probe": {
+        "title": "Test personal MCP key",
+        "description": "Uses the official Domotz MCP endpoint. Retrieves only the monitoring tool catalogue, not device data. The key is not saved. A diagnostic entry stores only the schema report.",
+        "data": {
+          "api_key": "Personal MCP key"
+        }
+      }
     },
-    "error": {"invalid_endpoint": "Use an official HTTPS Domotz regional API endpoint.", "scope": "The API key must provide access to exactly one collector, and it must match the configured collector.", "invalid_auth": "API access denied.", "cannot_connect": "Could not retrieve data from Domotz."},
-    "abort": {"already_configured": "Collector already configured.", "invalid_devices": "Invalid device selection.", "reauth_successful": "API key updated."}
+    "error": {
+      "invalid_endpoint": "Use an official HTTPS Domotz regional API endpoint.",
+      "scope": "The API key must provide access to exactly one collector, and it must match the configured collector.",
+      "invalid_auth": "API access denied.",
+      "cannot_connect": "Could not retrieve data from Domotz."
+    },
+    "abort": {
+      "already_configured": "Collector already configured.",
+      "invalid_devices": "Invalid device selection.",
+      "reauth_successful": "API key updated."
+    }
   },
   "options": {
-    "step": {"init": {"title": "Monitoring options", "data": {"device_ids": "Devices", "interval": "Polling interval (seconds)"}}},
-    "abort": {"invalid_auth": "API access denied. Reauthenticate first.", "cannot_connect": "Could not retrieve devices."}
+    "step": {
+      "init": {
+        "title": "Monitoring options",
+        "data": {
+          "device_ids": "Devices",
+          "interval": "Polling interval (seconds)"
+        }
+      }
+    },
+    "abort": {
+      "invalid_auth": "API access denied. Reauthenticate first.",
+      "cannot_connect": "Could not retrieve devices.",
+      "diagnostic_only": "This is a one-shot diagnostic report; no monitoring or polling is enabled."
+    }
   }
 }

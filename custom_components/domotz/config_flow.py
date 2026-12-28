@@ -10,6 +10,7 @@ from homeassistant.helpers.selector import (
 from .api import ApiError, AuthError, ScopeError, DomotzApi
 from .const import DOMAIN, CONF_ENDPOINT, CONF_COLLECTOR, CONF_DEVICES, CONF_INTERVAL, DEFAULT_ENDPOINT, DEFAULT_INTERVAL
 from .model import eligible_devices
+from .mcp_diagnostic import discover_catalogue
 
 
 def credentials(endpoint=DEFAULT_ENDPOINT):
@@ -33,6 +34,24 @@ class DomotzConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
     async def async_step_user(self, user_input=None):
+        return self.async_show_menu(step_id="user", menu_options=["rest", "mcp_probe"])
+
+    async def async_step_mcp_probe(self, user_input=None):
+        errors = {}
+        if user_input is not None:
+            try:
+                report = await discover_catalogue(async_get_clientsession(self.hass), user_input[CONF_API_KEY])
+                # Only the catalogue schema is stored: never the credential.
+                return self.async_create_entry(title="Domotz MCP diagnostic", data={"mcp_diagnostic": report})
+            except AuthError:
+                errors["base"] = "invalid_auth"
+            except (ApiError, ValueError, TypeError):
+                errors["base"] = "cannot_connect"
+        return self.async_show_form(step_id="mcp_probe", errors=errors, data_schema=vol.Schema({
+            vol.Required(CONF_API_KEY): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+        }))
+
+    async def async_step_rest(self, user_input=None):
         errors = {}
         if user_input is not None:
             try:
@@ -52,7 +71,7 @@ class DomotzConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors["base"] = "invalid_auth"
             except ApiError:
                 errors["base"] = "cannot_connect"
-        return self.async_show_form(step_id="user", data_schema=credentials(), errors=errors)
+        return self.async_show_form(step_id="rest", data_schema=credentials(), errors=errors)
 
     async def async_step_devices(self, user_input=None):
         if user_input is not None:
@@ -87,6 +106,8 @@ class DomotzConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     @staticmethod
     def async_get_options_flow(config_entry):
+        if "mcp_diagnostic" in config_entry.data:
+            return DiagnosticOptionsFlow()
         return DomotzOptionsFlow()
 
 
@@ -109,3 +130,8 @@ class DomotzOptionsFlow(config_entries.OptionsFlow):
                 vol.All(vol.Coerce(int), vol.Range(min=120, max=3600)),
         })
         return self.async_show_form(step_id="init", data_schema=schema)
+
+
+class DiagnosticOptionsFlow(config_entries.OptionsFlow):
+    async def async_step_init(self, user_input=None):
+        return self.async_abort(reason="diagnostic_only")

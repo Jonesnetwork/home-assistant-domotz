@@ -10,6 +10,8 @@ PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
 
 
 async def async_setup_entry(hass, entry: ConfigEntry) -> bool:
+    if "mcp_diagnostic" in entry.data:
+        return True
     api = DomotzApi(async_get_clientsession(hass), entry.data[CONF_ENDPOINT], entry.data["api_key"])
     coordinator = DomotzCoordinator(hass, entry, api)
     await coordinator.async_config_entry_first_refresh()
@@ -24,4 +26,6 @@ async def _reload(hass, entry):
 
 
 async def async_unload_entry(hass, entry):
+    if "mcp_diagnostic" in entry.data:
+        return True
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
