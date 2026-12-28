@@ -8,7 +8,7 @@ Bring network monitoring into Home Assistant without giving Home Assistant direc
 
 - UI configuration using the regional Domotz API endpoint and dedicated API key.
 - Collector dropdown after API authentication. Strict single-collector scope by default; explicit multi-collector demo mode for non-customer test credentials.
-- Explicitly select devices during setup, and change selection in integration options.
+- Filter discovered devices by vendor and type; review suggested infrastructure and optionally include future matches.
 - Collector and selected device connectivity binary sensors.
 - Selected, online and offline device counts (unknown states are not counted as offline).
 - Curated collector and device metrics, with optional individually selected extras.
@@ -24,7 +24,7 @@ Requires Home Assistant 2025.12 or newer. This minimum is a development target, 
 
 1. In HACS add `https://github.com/Jonesnetwork/home-assistant-domotz` as a custom **Integration**. Enable prereleases if needed. Alternatively copy `custom_components/domotz` into HA's `config/custom_components/`.
 2. Restart Home Assistant, then Settings → Devices & services → Add Integration → Domotz.
-3. Enter the regional HTTPS endpoint shown in the Domotz API Keys page and a dedicated restricted key. Select a collector from the dropdown, then select desired devices. No devices are imported by default. Select Essential health or Network performance.
+3. Enter the regional HTTPS endpoint shown in the Domotz API Keys page and a dedicated restricted key. Select a collector, filter by discovered vendor and type, then review the suggested devices. Infrastructure-only and automatic inclusion of new matching devices are enabled by default for new setups; both can be changed before saving. Select Essential health or Network performance.
 4. Check Collector Connectivity, device statuses, and metric entities before relying on alerts.
 
 ## Security and RBAC for multi-tenant accounts
@@ -38,6 +38,12 @@ The default client verifies that the list endpoint returns exactly one collector
 With a dedicated key that can see multiple **test** collectors, the setup screen lists collector names and IDs. Choose one and acknowledge the warning; subsequent reads target only that collector ID. The unselected collector list is not saved. Each integration entry monitors one collector; add another entry to monitor a different site. This is client-side selection, not RBAC, and the key retains its original privileges. Do not use a customer-access or company master key, and do not use demo mode for production. For a secure production MSP deployment use server-side scoped read-only credentials, or an authenticated read-only gateway enforcing collector scope server-side. Request native token scoping from Domotz.
 
 API keys live in HA's configuration entry storage and may be present in backups; protect HA storage and backups. Never paste keys into GitHub, support tickets, chat or examples. No credentials or customer/site data are included in this repository.
+
+## Device discovery filters
+
+The collector inventory supplies vendor and detected/assigned device type (including the nested type label). Vendor and type filters can be combined. Infrastructure-only uses a conservative allowlist of device types, with limited vendor/model inference for unclassified Fortinet, Ubiquiti and Robustel devices; it does not infer from arbitrary friendly names. Unknown classifications can be included by disabling infrastructure-only and reviewing the list. A vendor match alone does not identify infrastructure (for example, UniFi cameras are excluded by the infrastructure filter).
+
+New installations suggest matching infrastructure. Review and deselect devices before confirming; automatic discovery respects those exclusions, and can be disabled. When enabled, newly matching eligible devices on the chosen collector are included on subsequent polls. Auto discovery with no type, vendor or infrastructure restriction is rejected. Previously selected devices remain visible in Configure; selection is not a server-side RBAC restriction. Filtering reduces entity creation, not inventory response size. Existing installations without discovery settings remain manual until configured.
 
 ## Monitoring profiles
 
@@ -59,7 +65,7 @@ Domotz controls sample intervals. HA polling cannot produce measurements faster 
 
 Variables use the public bulk endpoints, not the SNMP metadata endpoint (the latter does not include current values). Raw variables without recognized units are text rather than inferred numbers. Only metrics Domotz actually exposes are imported; no fabricated OIDs or values. Samples older than one hour (15 minutes for RTD), missing timestamps, unrecognized statuses or missing devices become unavailable. Older values are not substituted with zeros.
 
-A device present in HA after removal from the selection will be marked unavailable; remove unwanted entities through HA if desired. Variables are not imported from unselected devices. The collector count reflects selected devices, not the entire network. A lost Domotz cloud connection marks entities unavailable rather than declaring the entire network down.
+A device present in HA after removal from the selection will be marked unavailable; remove unwanted entities through HA if desired. Variables are not imported from devices outside the explicit or automatic selection. The collector count reflects selected devices, not the entire network. A lost Domotz cloud connection marks entities unavailable rather than declaring the entire network down.
 
 For a FortiGate, configure the required SD-WAN health-check variables or custom sensors in Domotz. Recognised metrics are imported in the Network performance profile when returned by the variables endpoint. Other metrics can be selected individually in Configure. The R5010 follows the same approach. Starlink can use HA's native local integration. Independent local WAN tests are recommended for outages where the Domotz cloud is not reachable.
 
