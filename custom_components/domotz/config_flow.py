@@ -10,6 +10,8 @@ from homeassistant.helpers.selector import (
 from .api import ApiError, AuthError, ScopeError, DomotzApi
 from .const import DOMAIN, CONF_ENDPOINT, CONF_COLLECTOR, CONF_DEVICES, CONF_INTERVAL, CONF_ALLOW_MULTIPLE, DEFAULT_ENDPOINT, DEFAULT_INTERVAL, CONF_PROFILE, CONF_EXTRAS
 from .model import eligible_devices, variables
+from .discovery import (NETWORK_ONLY, VENDORS, TYPES, AUTO, EXCLUDED, vendor, device_type,
+                        matching_devices, active_selection, filter_choices, valid_rules)
 from .profiles import ESSENTIAL, NETWORK, PROFILES, filter_readings, metric_id
 
 
@@ -33,13 +35,31 @@ def collector_schema(collectors):
     return vol.Schema(fields)
 
 
+def filter_schema(devices, settings, *, new=False):
+    fields = {
+        vol.Required(NETWORK_ONLY, default=settings.get(NETWORK_ONLY, True)): bool,
+        vol.Required(AUTO, default=settings.get(AUTO, new)): bool,
+    }
+    for field in (VENDORS, TYPES):
+        choices = filter_choices(devices, field)
+        valid = {c["value"] for c in choices}
+        # Retain previously saved filters even if a device is temporarily absent.
+        saved = settings.get(field, [])
+        choices.extend({"value": v, "label": f"{v.title()} (not currently discovered)"}
+                       for v in saved if v not in valid)
+        if choices:
+            fields[vol.Optional(field, default=saved)] = SelectSelector(SelectSelectorConfig(
+                options=choices, multiple=True, mode=SelectSelectorMode.DROPDOWN))
+    return vol.Schema(fields)
+
+
 def device_schema(devices, selected, profile=ESSENTIAL):
     return vol.Schema({
         vol.Required(CONF_PROFILE, default=profile if profile in PROFILES else ESSENTIAL): SelectSelector(SelectSelectorConfig(
             options=[{"value": ESSENTIAL, "label": "Essential health"}, {"value": NETWORK, "label": "Network performance"}],
             mode=SelectSelectorMode.DROPDOWN)),
         vol.Optional(CONF_DEVICES, default=selected): SelectSelector(SelectSelectorConfig(
-            options=[{"value": str(k), "label": f"{v.get('display_name', 'Device')} ({k})"}
+            options=[{"value": str(k), "label": f"{v.get('display_name', 'Device')} — {vendor(v).title()} / {device_type(v).title()} ({k})"}
                      for k, v in sorted(devices.items(), key=lambda x: str(x[1].get("display_name", "")).lower())],
             multiple=True, mode=SelectSelectorMode.DROPDOWN,
         )),
@@ -88,7 +108,7 @@ class DomotzConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     await self.async_set_unique_id(str(identifier))
                     self._abort_if_unique_id_configured()
                     self.pending.update({CONF_COLLECTOR: identifier, CONF_ALLOW_MULTIPLE: broad})
-                    return await self.async_step_devices()
+                    return await self.async_step_filters()
                 except ScopeError:
                     errors["base"] = "scope"
                 except AuthError:
@@ -104,14 +124,23 @@ class DomotzConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             )},
         )
 
+    async def async_step_filters(self, user_input=None):
+        if user_input is not None and valid_rules(user_input):
+            self.pending.update(user_input)
+            self.candidates = matching_devices(self.devices, user_input)
+            return await self.async_step_devices()
+        return self.async_show_form(step_id="filters", data_schema=filter_schema(self.devices, {}, new=True),
+                                    errors={"base": "unrestricted_discovery"} if user_input is not None else {})
+
     async def async_step_devices(self, user_input=None):
         if user_input is not None:
             selected = user_input.get(CONF_DEVICES, [])
-            if not set(selected).issubset({str(k) for k in self.devices}):
+            if not set(selected).issubset({str(k) for k in self.candidates}):
                 return self.async_abort(reason="invalid_devices")
-            self.pending.update({CONF_DEVICES: selected, CONF_PROFILE: user_input.get(CONF_PROFILE, ESSENTIAL)})
+            self.pending.update({CONF_DEVICES: selected, CONF_PROFILE: user_input.get(CONF_PROFILE, ESSENTIAL),
+                                 EXCLUDED: sorted(set(self.candidates) - {int(k) for k in selected})})
             return self.async_create_entry(title=self.collector.get("display_name") or "Domotz", data=self.pending)
-        return self.async_show_form(step_id="devices", data_schema=device_schema(self.devices, []),
+        return self.async_show_form(step_id="devices", data_schema=device_schema(self.candidates, [str(k) for k in self.candidates]),
                                     description_placeholders={"collector": self.collector.get("display_name") or "Domotz"})
 
     async def async_step_reauth(self, entry_data):
@@ -144,33 +173,60 @@ class DomotzConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 class DomotzOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
         entry = self.config_entry
-        try:
-            api = DomotzApi(async_get_clientsession(self.hass), entry.data[CONF_ENDPOINT], entry.data[CONF_API_KEY],
-                            allow_multiple=entry.data.get(CONF_ALLOW_MULTIPLE, False))
-            await api.collector(entry.data[CONF_COLLECTOR])
-            devices = eligible_devices(await api.devices(entry.data[CONF_COLLECTOR]))
-            if user_input is not None:
-                selected = set(user_input.get(CONF_DEVICES, []))
-                if not selected.issubset({str(k) for k in devices}):
-                    return self.async_abort(reason="invalid_devices")
-                self.pending = user_input
-                rows = variables(await api.collector_variables(entry.data[CONF_COLLECTOR]), devices, collector=True)
-                if selected:
-                    rows.update(variables(await api.variables(entry.data[CONF_COLLECTOR]), {int(k) for k in selected}))
-                automatic = filter_readings(rows, user_input.get(CONF_PROFILE, ESSENTIAL))
-                self.catalog = {metric_id(r): f"{devices.get(r.device, {}).get('display_name', 'Collector')} — {r.name} ({metric_id(r)})"
-                                for k, r in rows.items() if k not in automatic}
-                return await self.async_step_metrics()
-        except AuthError:
-            return self.async_abort(reason="invalid_auth")
-        except ApiError:
-            return self.async_abort(reason="cannot_connect")
-        selected = [k for k in entry.options.get(CONF_DEVICES, entry.data[CONF_DEVICES]) if int(k) in devices]
-        schema = device_schema(devices, selected, entry.options.get(CONF_PROFILE, entry.data.get(CONF_PROFILE, ESSENTIAL))).extend({
-            vol.Required(CONF_INTERVAL, default=entry.options.get(CONF_INTERVAL, DEFAULT_INTERVAL)):
+        settings = {**entry.data, **entry.options}
+        if user_input is None:
+            try:
+                self.api = DomotzApi(async_get_clientsession(self.hass), entry.data[CONF_ENDPOINT], entry.data[CONF_API_KEY],
+                                     allow_multiple=entry.data.get(CONF_ALLOW_MULTIPLE, False))
+                await self.api.collector(entry.data[CONF_COLLECTOR])
+                self.devices = eligible_devices(await self.api.devices(entry.data[CONF_COLLECTOR]))
+            except AuthError:
+                return self.async_abort(reason="invalid_auth")
+            except ApiError:
+                return self.async_abort(reason="cannot_connect")
+        elif valid_rules(user_input):
+            self.pending = dict(user_input)
+            self.candidates = matching_devices(self.devices, self.pending)
+            self.previous = active_selection(self.devices, {int(k) for k in settings[CONF_DEVICES]}, settings)
+            # Keep previously selected devices visible even when they no longer match the filter.
+            self.visible = {**self.candidates, **{k: v for k, v in self.devices.items() if k in self.previous}}
+            for k in self.previous - self.devices.keys():
+                self.visible[k] = {"display_name": f"Previously selected device {k} (not currently discovered)"}
+            return await self.async_step_devices()
+        return self.async_show_form(step_id="init", data_schema=filter_schema(self.devices, settings),
+                                    errors={"base": "unrestricted_discovery"} if user_input is not None else {})
+
+    async def async_step_devices(self, user_input=None):
+        entry = self.config_entry
+        settings = {**entry.data, **entry.options}
+        if user_input is not None:
+            selected = set(user_input.get(CONF_DEVICES, []))
+            if not selected.issubset({str(k) for k in self.visible}):
+                return self.async_abort(reason="invalid_devices")
+            self.pending.update(user_input)
+            selected_ids = {int(k) for k in selected}
+            self.pending[EXCLUDED] = sorted((set(settings.get(EXCLUDED, [])) | set(self.visible)) - selected_ids)
+            try:
+                # Revalidate selected collector scope before retrieving variable metadata.
+                await self.api.collector(entry.data[CONF_COLLECTOR])
+                rows = variables(await self.api.collector_variables(entry.data[CONF_COLLECTOR]), self.devices, collector=True)
+                if selected_ids:
+                    rows.update(variables(await self.api.variables(entry.data[CONF_COLLECTOR]), selected_ids))
+            except AuthError:
+                return self.async_abort(reason="invalid_auth")
+            except ApiError:
+                return self.async_abort(reason="cannot_connect")
+            automatic = filter_readings(rows, user_input.get(CONF_PROFILE, ESSENTIAL))
+            self.catalog = {metric_id(r): f"{self.devices.get(r.device, {}).get('display_name', 'Collector')} — {r.name} ({metric_id(r)})"
+                            for k, r in rows.items() if k not in automatic}
+            return await self.async_step_metrics()
+        suggested = self.previous | (set(self.candidates) - set(settings.get(EXCLUDED, [])) if self.pending.get(AUTO) else set())
+        selected = [str(k) for k in self.visible if k in suggested]
+        schema = device_schema(self.visible, selected, settings.get(CONF_PROFILE, ESSENTIAL)).extend({
+            vol.Required(CONF_INTERVAL, default=settings.get(CONF_INTERVAL, DEFAULT_INTERVAL)):
                 vol.All(vol.Coerce(int), vol.Range(min=120, max=3600)),
         })
-        return self.async_show_form(step_id="init", data_schema=schema)
+        return self.async_show_form(step_id="devices", data_schema=schema)
 
     async def async_step_metrics(self, user_input=None):
         if user_input is not None:
