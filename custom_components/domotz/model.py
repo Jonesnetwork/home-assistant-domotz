@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import math
+from .profiles import normalize_oid
 
 UNITS = {"%": "%", "ms": "ms", "s": "s", "°C": "°C", "°F": "°F", "C": "°C",
          "W": "W", "kW": "kW", "Wh": "Wh", "kWh": "kWh", "V": "V", "A": "A",
@@ -19,6 +20,7 @@ class Reading:
     value: str | float | int | None
     unit: str | None = None
     timestamp: str | None = None
+    oid: str | None = None
 
 
 def numeric(value):
@@ -62,7 +64,8 @@ def variables(rows, selected, collector=False):
         raw = row.get("value")
         value = numeric(raw) if unit else (str(raw)[:255] if raw is not None else None)
         name = str(row.get("label") or row.get("path") or key)[:150]
-        readings[(device, key)] = Reading(device, key, name, value, unit, row.get("value_update_time"))
+        readings[(device, key)] = Reading(device, key, name, value, unit, row.get("value_update_time"),
+                                          normalize_oid(row.get("oid")) or normalize_oid(row.get("path")))
     return readings
 
 
