@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0-beta.3 — collector selection preview
+
+- Add a collector dropdown between credential validation and device selection.
+- Preserve strict single-collector checking by default and for existing entries.
+- Add explicit non-customer demo mode with direct collector-specific polling; no server-side RBAC claims.
+- Extend synthetic tests and setup documentation.
+
 ## 0.1.0-beta.1
 
 - Initial single-collector read-only integration based on Domotz Public API v1.
