@@ -14,6 +14,7 @@ sys.modules[package.__name__] = package
 api = importlib.import_module("custom_components.domotz.api")
 model = importlib.import_module("custom_components.domotz.model")
 profiles = importlib.import_module("custom_components.domotz.profiles")
+discovery = importlib.import_module("custom_components.domotz.discovery")
 
 
 class FakeApi(api.DomotzApi):
@@ -110,6 +111,28 @@ class TestCore(unittest.TestCase):
         self.assertEqual(readings[(1, "variable_2")].value, 12.5)
         self.assertNotIn((9, "variable_3"), readings)
         self.assertIsNone(readings[(1, "variable_4")].value)
+
+    def test_discovery_filters(self):
+        rows = {
+            1: {"vendor": "Fortinet, Inc.", "type": {"id": 1, "label": "Firewall"}},
+            2: {"vendor": "Ubiquiti Networks, Inc.", "type": {"label": "Wireless Access Point"}},
+            3: {"vendor": "Ubiquiti", "type": {"label": "IP Camera"}},
+            4: {"vendor": "Apple", "type": {"label": "Smartphone"}},
+            5: {"vendor": "Fortinet", "model": "FortiSwitch 124F"},
+            6: {"vendor": "Unknown", "display_name": "Switch"},
+            7: {"vendor": "Robustel", "model": "R5010"},
+            8: {"vendor": "Ubiquiti", "type": {"label": "Network Switch"}},
+        }
+        self.assertEqual(set(discovery.matching_devices(rows, {})), {1, 2, 5, 7, 8})
+        settings = {"vendors": ["ubiquiti"], "auto_discover": True, "discovery_exclusions": [2]}
+        self.assertEqual(set(discovery.matching_devices(rows, settings)), {2, 8})
+        self.assertEqual(discovery.active_selection(rows, {1}, settings), {1, 8})
+        self.assertEqual(discovery.active_selection(rows, {1}, {**settings, "auto_discover": False}), {1})
+        self.assertEqual(set(discovery.matching_devices(rows, {"network_only": False, "device_types": ["ip camera"]})), {3})
+        self.assertFalse(discovery.valid_rules({"auto_discover": True, "network_only": False}))
+        self.assertTrue(discovery.valid_rules({"auto_discover": True, "network_only": False, "vendors": ["fortinet"]}))
+        self.assertEqual(discovery.device_type({"type": {"label": None}}), "unknown")
+        self.assertFalse(discovery.infrastructure({"vendor": "Ubiquiti", "model": "USW", "type": "Camera"}))
 
     def test_profiles(self):
         rows = [
