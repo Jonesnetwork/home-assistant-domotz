@@ -11,7 +11,7 @@
       },
       "devices": {
         "title": "Choose monitored devices",
-        "description": "Collector: {collector}. Select only the devices you want to import. Nothing is selected by default. Essential health is the default; choose Network performance for additional network metrics. Optional custom metrics can be selected later in Configure.",
+        "description": "Collector: {collector}. Matching devices are suggested. Deselect any you do not want to monitor. Choose Essential health or Network performance.",
         "data": {
           "device_ids": "Devices",
           "monitoring_profile": "Monitoring profile"
@@ -31,6 +31,16 @@
           "collector_id": "Collector",
           "allow_multiple_collectors": "I confirm this is a test key with no access to customer data"
         }
+      },
+      "filters": {
+        "title": "Filter discovered devices",
+        "description": "Use discovered device type and vendor to narrow the list. Review suggested devices on the next screen. Automatic discovery applies only to this collector and respects devices you deselect.",
+        "data": {
+          "network_only": "Infrastructure only (network equipment and UPS)",
+          "auto_discover": "Automatically include new matching devices",
+          "vendors": "Vendors (blank = all)",
+          "device_types": "Device types (blank = all)"
+        }
       }
     },
     "error": {
@@ -39,7 +49,8 @@
       "invalid_auth": "API access denied.",
       "cannot_connect": "Could not retrieve data from Domotz.",
       "invalid_collector": "Choose a collector from the list.",
-      "confirm_demo": "A multi-collector key is allowed only for an explicitly acknowledged test without customer data access."
+      "confirm_demo": "A multi-collector key is allowed only for an explicitly acknowledged test without customer data access.",
+      "unrestricted_discovery": "Restrict automatic discovery by infrastructure, vendor or device type."
     },
     "abort": {
       "already_configured": "Collector already configured.",
@@ -50,11 +61,13 @@
   "options": {
     "step": {
       "init": {
-        "title": "Monitoring options",
+        "title": "Filter discovered devices",
+        "description": "Use discovered device type and vendor to narrow the list. Review suggested devices on the next screen. Automatic discovery applies only to this collector and respects devices you deselect.",
         "data": {
-          "device_ids": "Devices",
-          "interval": "Polling interval (seconds)",
-          "monitoring_profile": "Monitoring profile"
+          "network_only": "Infrastructure only (network equipment and UPS)",
+          "auto_discover": "Automatically include new matching devices",
+          "vendors": "Vendors (blank = all)",
+          "device_types": "Device types (blank = all)"
         }
       },
       "metrics": {
@@ -63,12 +76,24 @@
         "data": {
           "extra_metrics": "Additional metrics"
         }
+      },
+      "devices": {
+        "title": "Monitoring options",
+        "data": {
+          "device_ids": "Devices",
+          "interval": "Polling interval (seconds)",
+          "monitoring_profile": "Monitoring profile"
+        },
+        "description": "Review matching and previously selected devices. Deselect unwanted devices to exclude them from automatic discovery."
       }
     },
     "abort": {
       "invalid_auth": "API access denied. Reauthenticate first.",
       "cannot_connect": "Could not retrieve devices.",
       "invalid_devices": "Invalid device or metric selection."
+    },
+    "error": {
+      "unrestricted_discovery": "Restrict automatic discovery by infrastructure, vendor or device type."
     }
   }
 }
