@@ -6,7 +6,8 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import ApiError, AuthError
-from .const import CONF_COLLECTOR, CONF_DEVICES, CONF_INTERVAL, DEFAULT_INTERVAL, DOMAIN
+from .const import CONF_COLLECTOR, CONF_DEVICES, CONF_INTERVAL, DEFAULT_INTERVAL, DOMAIN, CONF_PROFILE, CONF_EXTRAS
+from .profiles import filter_readings
 from .model import eligible_devices, variables, rtd_readings, online
 
 _LOGGER = logging.getLogger(__name__)
@@ -17,6 +18,8 @@ class DomotzCoordinator(DataUpdateCoordinator):
         self.api = api
         self.collector_id = entry.data[CONF_COLLECTOR]
         self.selected = {int(x) for x in entry.options.get(CONF_DEVICES, entry.data[CONF_DEVICES])}
+        self.profile = entry.options.get(CONF_PROFILE, entry.data.get(CONF_PROFILE))
+        self.extras = entry.options.get(CONF_EXTRAS, entry.data.get(CONF_EXTRAS, []))
         super().__init__(hass, _LOGGER, config_entry=entry, name=DOMAIN,
                          update_interval=timedelta(seconds=entry.options.get(CONF_INTERVAL, DEFAULT_INTERVAL)))
 
@@ -33,7 +36,7 @@ class DomotzCoordinator(DataUpdateCoordinator):
             if devices:
                 readings.update(variables(await self.api.variables(self.collector_id), devices))
                 readings.update(rtd_readings(await self.api.rtd(self.collector_id), devices))
-            return {"collector": collector, "devices": devices, "readings": readings}
+            return {"collector": collector, "devices": devices, "readings": filter_readings(readings, self.profile, self.extras)}
         except AuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from None
         except ApiError as err:
