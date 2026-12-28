@@ -1,13 +1,13 @@
 # Domotz for Home Assistant
 
-**0.1.0-beta.1 — initial test release** | Unofficial, read-only cloud integration.
+**0.1.0-beta.3 — collector selection preview** | Unofficial, read-only cloud integration.
 
 Bring network monitoring into Home Assistant without giving Home Assistant direct access to firewall, switch or router management credentials. Domotz remains the network monitoring authority.
 
 ## Features
 
 - UI configuration using the regional Domotz API endpoint and dedicated API key.
-- Strict single-collector scope check on every poll. Multi-collector keys are refused.
+- Collector dropdown after API authentication. Strict single-collector scope by default; explicit multi-collector demo mode for non-customer test credentials.
 - Explicitly select devices during setup, and change selection in integration options.
 - Collector and selected device connectivity binary sensors.
 - Selected, online and offline device counts (unknown states are not counted as offline).
@@ -24,20 +24,24 @@ Requires Home Assistant 2025.12 or newer. This minimum is a development target, 
 
 1. In HACS add `https://github.com/Jonesnetwork/home-assistant-domotz` as a custom **Integration**. Enable prereleases if needed. Alternatively copy `custom_components/domotz` into HA's `config/custom_components/`.
 2. Restart Home Assistant, then Settings → Devices & services → Add Integration → Domotz.
-3. Enter the regional HTTPS endpoint shown in the Domotz API Keys page and a dedicated restricted key. Select desired devices. No devices are imported by default.
+3. Enter the regional HTTPS endpoint shown in the Domotz API Keys page and a dedicated restricted key. Select a collector from the dropdown, then select desired devices. No devices are imported by default.
 4. Check Collector Connectivity, device statuses, and metric entities before relying on alerts.
 
 ## Security and RBAC for multi-tenant accounts
 
 A Home Assistant instance should **never** be given a company-wide API key. Create a dedicated Domotz user whose resource access is limited to the home collector and grant only the required read permissions. Confirm with Domotz that the generated key actually inherits those restrictions. The API's key permission semantics may differ from the UI.
 
-The client verifies that the list endpoint returns exactly one collector (including a second page check), and that its ID never changes. This guard is not proof of server-side authorization or a read-only key. Verify server-side scoped access independently before using any production company account. This integration makes only GET requests, rejects non-official/non-HTTPS endpoints, disables HTTP redirects, never retrieves SNMP credentials or device configurations, and does not log keys or response bodies. It does not change FortiGate, Domotz or router settings.
+The default client verifies that the list endpoint returns exactly one collector (including a second page check), and that its ID never changes. Existing entries retain this behaviour. This guard is not proof of server-side authorization or a read-only key. Verify server-side scoped access independently before using any production company account. This integration makes only GET requests, rejects non-official/non-HTTPS endpoints, disables HTTP redirects, never retrieves SNMP credentials or device configurations, and does not log keys or response bodies. It does not change FortiGate, Domotz or router settings.
+
+### Interim collector selection demo
+
+With a dedicated key that can see multiple **test** collectors, the setup screen lists collector names and IDs. Choose one and acknowledge the warning; subsequent reads target only that collector ID. The unselected collector list is not saved. Each integration entry monitors one collector; add another entry to monitor a different site. This is client-side selection, not RBAC, and the key retains its original privileges. Do not use a customer-access or company master key, and do not use demo mode for production. For a secure production MSP deployment use server-side scoped read-only credentials, or an authenticated read-only gateway enforcing collector scope server-side. Request native token scoping from Domotz.
 
 API keys live in HA's configuration entry storage and may be present in backups; protect HA storage and backups. Never paste keys into GitHub, support tickets, chat or examples. No credentials or customer/site data are included in this repository.
 
 ## Metric behaviour
 
-Domotz controls sample intervals. HA polling cannot produce measurements faster than Domotz samples them. Polling defaults to 120 seconds and is adjustable up to one hour. With a small single-collector installation, a normal poll uses the collector list (two calls), device list, collector variables, device variables and RTD (about six calls; pagination can increase this). Check API quotas and increase the interval if needed. Rate-limited polls fail safely and resume on the normal interval; no tight retries.
+Domotz controls sample intervals. HA polling cannot produce measurements faster than Domotz samples them. Polling defaults to 120 seconds and is adjustable up to one hour. With a small single-collector installation, a normal poll uses the collector list (two calls), device list, collector variables, device variables and RTD (about six calls; pagination can increase this). Demo mode uses a single collector detail request instead of two list requests. Check API quotas and increase the interval if needed. Rate-limited polls fail safely and resume on the normal interval; no tight retries.
 
 Variables use the public bulk endpoints, not the SNMP metadata endpoint (the latter does not include current values). Raw variables without recognized units are text rather than inferred numbers. Only metrics Domotz actually exposes are imported; no fabricated OIDs or values. Samples older than one hour (15 minutes for RTD), missing timestamps, unrecognized statuses or missing devices become unavailable. Older values are not substituted with zeros.
 
@@ -51,7 +55,7 @@ Use the included optional native automation example in `examples/domotz_webhook.
 
 ## Testing and status
 
-Run `python -m unittest discover -s tests -v` with aiohttp installed. The tests use synthetic fixtures derived from Domotz's public API schema. See `TESTING.md` for the release gate. Eight contract tests and a Home Assistant 2025.12.5 smoke test passed. No live API account, real collector, HACS installation or production HA restart was used for this release.
+Run `python -m unittest discover -s tests -v` with aiohttp installed. The tests use synthetic fixtures derived from Domotz's public API schema. See `TESTING.md` for the release gate. Ten synthetic contract tests passed locally for this preview. The Home Assistant smoke checks are included for CI; live API, HACS installation and production HA restart have not been verified for this preview.
 
 ## References
 

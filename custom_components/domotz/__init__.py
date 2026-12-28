@@ -3,14 +3,15 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .api import DomotzApi
-from .const import CONF_ENDPOINT
+from .const import CONF_ENDPOINT, CONF_ALLOW_MULTIPLE
 from .coordinator import DomotzCoordinator
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
 
 
 async def async_setup_entry(hass, entry: ConfigEntry) -> bool:
-    api = DomotzApi(async_get_clientsession(hass), entry.data[CONF_ENDPOINT], entry.data["api_key"])
+    api = DomotzApi(async_get_clientsession(hass), entry.data[CONF_ENDPOINT], entry.data["api_key"],
+                    allow_multiple=entry.data.get(CONF_ALLOW_MULTIPLE, False))
     coordinator = DomotzCoordinator(hass, entry, api)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator

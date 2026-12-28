@@ -16,7 +16,8 @@ model = importlib.import_module("custom_components.domotz.model")
 
 
 class FakeApi(api.DomotzApi):
-    def __init__(self, responses):
+    def __init__(self, responses, *, allow_multiple=False):
+        self.allow_multiple = allow_multiple
         self.responses = iter(responses)
         self.calls = []
 
@@ -64,6 +65,32 @@ class TestCore(unittest.TestCase):
                 asyncio.run(FakeApi([rows, []]).collector(1))
         with self.assertRaises(api.ScopeError):
             asyncio.run(FakeApi([[{"id": 1}], [{"id": 2}]]).collector(1))
+
+    def test_collector_discovery(self):
+        a = FakeApi([[{"id": 1, "display_name": "Home", "unneeded": "ignored"},
+                      {"id": 2, "display_name": "Lab"}]])
+        self.assertEqual(asyncio.run(a.collectors()), {1: "Home", 2: "Lab"})
+        self.assertEqual([path for path, _ in a.calls], ["/agent"])
+        for rows in ([], [{"id": 1}, {"id": 1}], [{"id": "1"}]):
+            with self.assertRaises(api.ApiError):
+                asyncio.run(FakeApi([rows]).collectors())
+
+    def test_demo_collector_only(self):
+        a = FakeApi([{"id": 2}, [], [], [], []], allow_multiple=True)
+        self.assertEqual(asyncio.run(a.collector(2)), {"id": 2})
+        for method in (a.devices, a.collector_variables, a.variables, a.rtd):
+            asyncio.run(method(2))
+        self.assertEqual([path for path, _ in a.calls],
+                         ["/agent/2", "/agent/2/device", "/agent/2/variable",
+                          "/agent/2/device/variable", "/agent/2/device/rtd"])
+        for data in ({"id": 1}, [], {"id": None}):
+            with self.assertRaises(api.ApiError):
+                asyncio.run(FakeApi([data], allow_multiple=True).collector(2))
+        for identifier in (None, "2", -1):
+            a = FakeApi([], allow_multiple=True)
+            with self.assertRaises(api.ApiError):
+                asyncio.run(a.collector(identifier))
+            self.assertFalse(a.calls)
 
     def test_pages(self):
         a = FakeApi([[{"id": 1}, {"id": 2}], [{"id": 3}]])

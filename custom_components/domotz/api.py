@@ -52,10 +52,11 @@ def as_id(value) -> int:
 class DomotzApi:
     """A credential-scoped, read-only client."""
 
-    def __init__(self, session: aiohttp.ClientSession, endpoint: str, key: str):
+    def __init__(self, session: aiohttp.ClientSession, endpoint: str, key: str, *, allow_multiple: bool = False):
         self.session = session
         self.endpoint = normalize_endpoint(endpoint)
         self._key = key
+        self.allow_multiple = allow_multiple is True
 
     async def _get(self, path, params=None):
         try:
@@ -94,8 +95,27 @@ class DomotzApi:
                 return result
         raise ApiError("Pagination safety limit exceeded")
 
+    async def collectors(self):
+        """Discover collector IDs and names for setup only, never device data."""
+        rows = await self._pages("/agent")
+        result = {}
+        for row in rows:
+            identifier = as_id(row.get("id"))
+            if identifier in result:
+                raise ApiError("Repeated collector identifier")
+            result[identifier] = str(row.get("display_name") or "Collector")
+        if not result:
+            raise ScopeError("No accessible collectors")
+        return result
+
     async def collector(self, expected=None):
-        """Fail closed for a key with access to multiple collectors."""
+        """Check the selected collector; keep the strict guard by default."""
+        if self.allow_multiple:
+            identifier = as_id(expected)
+            row = await self._get(f"/agent/{identifier}")
+            if not isinstance(row, dict) or as_id(row.get("id")) != identifier:
+                raise ScopeError("Collector identity changed")
+            return row
         rows = self._rows(await self._get("/agent", {"page_size": 2, "page_number": 0}))
         if len(rows) != 1:
             raise ScopeError("Use a key with exactly one accessible collector")

@@ -1,15 +1,64 @@
 {
   "config": {
     "step": {
-      "user": {"title": "Connect to Domotz", "description": "Use a dedicated credential restricted to exactly one collector. Copy the regional endpoint from Domotz.", "data": {"endpoint": "API endpoint", "api_key": "API key"}},
-      "devices": {"title": "Choose monitored devices", "description": "Collector: {collector}. Select only the devices you want to import. Nothing is selected by default.", "data": {"device_ids": "Devices"}},
-      "reauth_confirm": {"title": "Renew API key", "description": "Provide a new key for the same collector.", "data": {"api_key": "API key"}}
+      "user": {
+        "title": "Connect to Domotz",
+        "description": "Enter the regional endpoint and dedicated API key from Domotz. You will choose a collector on the next screen.",
+        "data": {
+          "endpoint": "API endpoint",
+          "api_key": "API key"
+        }
+      },
+      "devices": {
+        "title": "Choose monitored devices",
+        "description": "Collector: {collector}. Select only the devices you want to import. Nothing is selected by default.",
+        "data": {
+          "device_ids": "Devices"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Renew API key",
+        "description": "Provide a new dedicated key for the same collector. For a multi-collector demo, use only a test key without customer data access.",
+        "data": {
+          "api_key": "API key"
+        }
+      },
+      "collector": {
+        "title": "Choose collector",
+        "description": "{access}",
+        "data": {
+          "collector_id": "Collector",
+          "allow_multiple_collectors": "I confirm this is a test key with no access to customer data"
+        }
+      }
     },
-    "error": {"invalid_endpoint": "Use an official HTTPS Domotz regional API endpoint.", "scope": "The API key must provide access to exactly one collector, and it must match the configured collector.", "invalid_auth": "API access denied.", "cannot_connect": "Could not retrieve data from Domotz."},
-    "abort": {"already_configured": "Collector already configured.", "invalid_devices": "Invalid device selection.", "reauth_successful": "API key updated."}
+    "error": {
+      "invalid_endpoint": "Use an official HTTPS Domotz regional API endpoint.",
+      "scope": "The collector is not accessible or its identity or key scope has changed.",
+      "invalid_auth": "API access denied.",
+      "cannot_connect": "Could not retrieve data from Domotz.",
+      "invalid_collector": "Choose a collector from the list.",
+      "confirm_demo": "A multi-collector key is allowed only for an explicitly acknowledged test without customer data access."
+    },
+    "abort": {
+      "already_configured": "Collector already configured.",
+      "invalid_devices": "Invalid device selection.",
+      "reauth_successful": "API key updated."
+    }
   },
   "options": {
-    "step": {"init": {"title": "Monitoring options", "data": {"device_ids": "Devices", "interval": "Polling interval (seconds)"}}},
-    "abort": {"invalid_auth": "API access denied. Reauthenticate first.", "cannot_connect": "Could not retrieve devices."}
+    "step": {
+      "init": {
+        "title": "Monitoring options",
+        "data": {
+          "device_ids": "Devices",
+          "interval": "Polling interval (seconds)"
+        }
+      }
+    },
+    "abort": {
+      "invalid_auth": "API access denied. Reauthenticate first.",
+      "cannot_connect": "Could not retrieve devices."
+    }
   }
 }
